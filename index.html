@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Handoff Desk - turn shift notes into a clear handoff</title>
+<style>
+:root{--bg:#0b1020;--card:#141b31;--line:#243055;--text:#e8ecf8;--muted:#9aa6c7;--accent:#6ea8ff;--good:#4fd1a5;--warn:#ffb454;--bad:#ff6b81;}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:radial-gradient(1200px 600px at 20% -10%,#1a2550 0%,var(--bg) 60%);color:var(--text);}
+header{max-width:1180px;margin:0 auto;padding:28px 20px 8px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#6ea8ff,#8b5cf6);display:grid;place-items:center;font-weight:800}
+h1{font-size:22px;margin:0}
+.tag{color:var(--muted);font-size:14px}
+.pill{border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--muted)}
+main{max-width:1180px;margin:0 auto;padding:12px 20px 40px;display:grid;grid-template-columns:1fr 1.15fr;gap:18px}
+@media (max-width:860px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 6px}
+textarea{width:100%;min-height:330px;resize:vertical;background:#0d1326;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+button{border:0;border-radius:12px;padding:11px 16px;font-weight:700;cursor:pointer;font-size:14px}
+.primary{background:linear-gradient(135deg,#6ea8ff,#7c6cff);color:#081024}
+.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+.stat{background:#0d1326;border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.stat b{display:block;font-size:24px}
+.stat span{font-size:12px;color:var(--muted)}
+h2{font-size:15px;margin:16px 0 8px;color:#c9d4f5;letter-spacing:.02em;text-transform:uppercase}
+ul{list-style:none;padding:0;margin:0}
+li.item{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;background:#0f162b}
+.badge{font-size:11px;font-weight:800;border-radius:999px;padding:3px 8px;white-space:nowrap;margin-top:2px}
+.high{background:rgba(255,107,129,.18);color:#ff9aaa}
+.med{background:rgba(255,180,84,.16);color:#ffd08a}
+.low{background:rgba(79,209,165,.15);color:#8ff0cf}
+.owner{font-size:12px;color:var(--accent);white-space:nowrap}
+.empty{color:var(--muted);font-size:14px;padding:8px 0}
+.summary{white-space:pre-wrap;background:#0d1326;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:14px;line-height:1.55}
+footer{max-width:1180px;margin:0 auto;padding:0 20px 30px;color:var(--muted);font-size:13px}
+.small{font-size:12px;color:var(--muted);margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="logo">HD</div><div><h1>Handoff Desk</h1><div class="tag">Turn messy shift notes into a clear handoff in one click. Runs in your browser.</div></div></div>
+  <div class="pill">Future of Work prototype · no sign-up · notes never leave this page</div>
+</header>
+<main>
+  <section class="card">
+    <label for="notes">Paste shift notes, chat logs, or meeting scribbles</label>
+    <textarea id="notes" spellcheck="false"></textarea>
+    <div class="row">
+      <button class="primary" id="run">Build handoff</button>
+      <button class="ghost" id="sample">Load sample shift</button>
+      <button class="ghost" id="copy">Copy handoff</button>
+      <button class="ghost" id="csv">Download CSV</button>
+    </div>
+    <div class="small">Detects action items, owners written as @name, deadlines, blockers, and risks. Review before you rely on it.</div>
+  </section>
+  <section class="card" id="out">
+    <div class="stats">
+      <div class="stat"><b id="sTasks">0</b><span>Open actions</span></div>
+      <div class="stat"><b id="sBlock">0</b><span>Blockers</span></div>
+      <div class="stat"><b id="sRisk">0</b><span>Risks</span></div>
+      <div class="stat"><b id="sOwn">0</b><span>Owners</span></div>
+    </div>
+    <h2>Handoff summary</h2>
+    <div class="summary" id="summary">Load the sample shift or paste your own notes, then click Build handoff.</div>
+    <h2>Open actions</h2><ul id="tasks"></ul>
+    <h2>Blockers</h2><ul id="blocks"></ul>
+    <h2>Risks and watch items</h2><ul id="risks"></ul>
+  </section>
+</main>
+<footer>Prototype for demonstration. Classification uses transparent keyword rules, so every item can be traced back to a line in the notes.</footer>
+<script>
+(function(){
+var SAMPLE=[
+"Night shift handoff - Dec 29",
+"@maria finished the invoice export, but 3 rows failed validation. Need to re-run after the fix.",
+"TODO: @james call the supplier about the delayed pallets before 10am.",
+"Blocked: warehouse scanner on dock 2 is offline, ticket #4821 waiting on IT.",
+"Heads up: freezer sensor readings drifted overnight, check again at 6am.",
+"@lee to send the updated schedule to the weekend crew by Friday.",
+"Customer complaint from order 1183 still open - follow up tomorrow.",
+"All forklifts charged. No action.",
+"Risk: only one trained operator on the early shift if Sam is out sick.",
+"Please update the safety log after the drill."
+].join("\n");
+var $=function(id){return document.getElementById(id);};
+$('notes').value=SAMPLE;
+
+var ACTION=/\b(todo|to do|need to|needs to|must|should|please|follow up|follow-up|re-run|rerun|send|call|check|update|fix|review|schedule|order|confirm|prepare|assign)\b/i;
+var BLOCK=/\b(blocked|blocker|waiting on|offline|stuck|cannot|can't|failed|failure|down)\b/i;
+var RISK=/\b(risk|heads up|watch|warning|concern|if .* (out|late|sick)|drift|delay|delayed)\b/i;
+var DONE=/\b(done|finished|completed|no action|resolved|closed)\b/i;
+var URG=/\b(urgent|asap|before \d|by \d|today|tonight|immediately|6am|10am)\b/i;
+var SOON=/\b(tomorrow|friday|monday|tuesday|wednesday|thursday|saturday|sunday|by \w+|before \w+|next shift)\b/i;
+
+function ownerOf(line){var m=line.match(/@([a-z][a-z0-9_.-]*)/i);return m?m[1]:'';}
+function dueOf(line){var m=line.match(/\b(before [^.,;]+|by [^.,;]+|tomorrow|today|tonight|at \d{1,2}(?::\d{2})?\s?(?:am|pm)?)/i);return m?m[0].trim():'';}
+function clean(line){return line.replace(/^\s*[-*\d.)]+\s*/,'').trim();}
+
+function analyze(text){
+ var lines=text.split(/\r?\n/).map(clean).filter(Boolean);
+ var tasks=[],blocks=[],risks=[],owners={};
+ lines.forEach(function(line,i){
+  if(i===0 && /handoff|shift/i.test(line) && line.length<60) return;
+  var owner=ownerOf(line), due=dueOf(line);
+  var pr=URG.test(line)?'high':SOON.test(line)?'med':'low';
+  var item={line:line,owner:owner,due:due,priority:pr,n:i+1};
+  if(owner) owners[owner.toLowerCase()]=1;
+  if(BLOCK.test(line)){blocks.push(item); if(ACTION.test(line)||owner) tasks.push(item); return;}
+  if(RISK.test(line) && !ACTION.test(line)){risks.push(item); return;}
+  if(DONE.test(line) && !/\b(but|still|need|todo)\b/i.test(line)) return;
+  if(ACTION.test(line)||owner){tasks.push(item); if(RISK.test(line)) risks.push(item); return;}
+  if(RISK.test(line)) risks.push(item);
+ });
+ var order={high:0,med:1,low:2};
+ tasks.sort(function(a,b){return order[a.priority]-order[b.priority];});
+ return {tasks:tasks,blocks:blocks,risks:risks,owners:Object.keys(owners)};
+}
+function li(item){
+ var el=document.createElement('li');el.className='item';
+ var b=document.createElement('span');b.className='badge '+item.priority;b.textContent=item.priority.toUpperCase();
+ var t=document.createElement('div');t.style.flex='1';t.textContent=item.line;
+ var o=document.createElement('span');o.className='owner';o.textContent=(item.owner?'@'+item.owner:'unassigned')+(item.due?' · '+item.due:'');
+ el.appendChild(b);el.appendChild(t);el.appendChild(o);return el;
+}
+function fill(id,arr,empty){var ul=$(id);ul.innerHTML='';if(!arr.length){var e=document.createElement('div');e.className='empty';e.textContent=empty;ul.appendChild(e);return;}arr.forEach(function(x){ul.appendChild(li(x));});}
+var last=null;
+function run(){
+ var r=analyze($('notes').value);last=r;
+ $('sTasks').textContent=r.tasks.length;$('sBlock').textContent=r.blocks.length;$('sRisk').textContent=r.risks.length;$('sOwn').textContent=r.owners.length;
+ var s=[];
+ s.push(r.tasks.length+' open action'+(r.tasks.length===1?'':'s')+', '+r.blocks.length+' blocker'+(r.blocks.length===1?'':'s')+', '+r.risks.length+' risk'+(r.risks.length===1?'':'s')+'.');
+ if(r.owners.length) s.push('Owners mentioned: '+r.owners.map(function(o){return '@'+o;}).join(', ')+'.');
+ var hi=r.tasks.filter(function(t){return t.priority==='high';});
+ if(hi.length){s.push('');s.push('Do first:');hi.forEach(function(t){s.push('- '+t.line);});}
+ if(r.blocks.length){s.push('');s.push('Unblock:');r.blocks.forEach(function(t){s.push('- '+t.line);});}
+ $('summary').textContent=s.join('\n');
+ fill('tasks',r.tasks,'No open actions found.');
+ fill('blocks',r.blocks,'No blockers found.');
+ fill('risks',r.risks,'No risks found.');
+}
+function handoffText(){
+ if(!last) run();
+ var r=last,out=[$('summary').textContent,'','OPEN ACTIONS'];
+ r.tasks.forEach(function(t){out.push('- ['+t.priority+'] '+t.line);});
+ out.push('','BLOCKERS');r.blocks.forEach(function(t){out.push('- '+t.line);});
+ out.push('','RISKS');r.risks.forEach(function(t){out.push('- '+t.line);});
+ return out.join('\n');
+}
+$('run').onclick=run;
+$('sample').onclick=function(){$('notes').value=SAMPLE;run();};
+$('copy').onclick=function(){var t=handoffText();if(navigator.clipboard){navigator.clipboard.writeText(t);} $('copy').textContent='Copied';setTimeout(function(){$('copy').textContent='Copy handoff';},1200);};
+$('csv').onclick=function(){
+ if(!last) run();
+ var rows=[['type','priority','owner','due','line']];
+ [['action',last.tasks],['blocker',last.blocks],['risk',last.risks]].forEach(function(p){p[1].forEach(function(t){rows.push([p[0],t.priority,t.owner,t.due,t.line]);});});
+ var csv=rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"';}).join(',');}).join('\n');
+ var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='handoff.csv';a.click();
+};
+run();
+window.__handoff={analyze:analyze,run:run};
+})();
+</script>
+</body>
+</html>
